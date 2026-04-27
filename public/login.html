@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-store, max-age=0" />
+  <title>JJMMC Medical College · Sign in</title>
+
+  <!-- PWA metadata -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#0b5240" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="JJMMC ERP" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+  <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png" />
+  <link rel="apple-touch-icon" sizes="120x120" href="/icons/apple-touch-icon-120.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/svg+xml" href="/images/logo.svg" />
+
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="login-wrap">
+    <form id="loginForm" class="login-card" autocomplete="off" novalidate>
+      <!-- Decoy fields: absorb aggressive browser autofill heuristics -->
+      <input type="text" autocomplete="username" tabindex="-1" aria-hidden="true"
+             style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px;" />
+      <input type="password" autocomplete="current-password" tabindex="-1" aria-hidden="true"
+             style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px;" />
+
+      <div class="brand">
+        <div class="brand-logo">JJ</div>
+        <div>
+          <h1>JJMMC Medical College</h1>
+          <small>MBBS Programme · NMC Recognised · Sign in to your portal</small>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Programme</label>
+        <div class="program-toggle" role="tablist" aria-label="Programme">
+          <button type="button" class="program-opt is-active" data-program="UG" role="tab" aria-selected="true">
+            <strong>UG</strong><span>Undergraduate · MBBS / BDS</span>
+          </button>
+          <button type="button" class="program-opt" data-program="PG" role="tab" aria-selected="false">
+            <strong>PG</strong><span>Postgraduate · MD / MS / DNB</span>
+          </button>
+        </div>
+        <input type="hidden" id="program" name="program" value="UG" />
+      </div>
+
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="login_email_input" type="email" placeholder="Enter your email address" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="login_password_input" type="password" placeholder="Password" required autocomplete="new-password" />
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin:-6px 0 12px">
+        <button type="button" id="forgotBtn" style="border:none;background:none;color:#1A73E8;font-size:12.5px;cursor:pointer;padding:0">
+          Forgot password?
+        </button>
+      </div>
+
+      <button class="btn" type="submit" id="submitBtn">Sign in</button>
+      <div id="msg" class="msg"></div>
+    </form>
+  </div>
+
+  <script>
+    // Unregister any service worker on the login page itself. Prevents a stale
+    // cached login.html from ever blocking users from reaching the latest code.
+    (function cleanServiceWorkers() {
+      if (!('serviceWorker' in navigator)) return;
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        if (!regs.length) return;
+        Promise.all(regs.map((r) => r.unregister())).then(() => {
+          if (!sessionStorage.getItem('jjmmc-sw-reloaded')) {
+            sessionStorage.setItem('jjmmc-sw-reloaded', '1');
+            window.location.reload();
+          }
+        });
+      }).catch(() => {});
+    })();
+  </script>
+  <script>
+    (function () {
+      const TIMEOUT_MS = 20000;
+      const API = {
+        login:          '/api/login',
+        forgotPassword: '/api/forgot-password',
+      };
+
+      const programInput = document.getElementById('program');
+      document.querySelectorAll('.program-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.program-opt').forEach((b) => {
+            b.classList.remove('is-active');
+            b.setAttribute('aria-selected', 'false');
+          });
+          btn.classList.add('is-active');
+          btn.setAttribute('aria-selected', 'true');
+          programInput.value = btn.dataset.program;
+        });
+      });
+
+      const loginForm = document.getElementById('loginForm');
+      const msg = document.getElementById('msg');
+      const emailEl = document.getElementById('email');
+      const passwordEl = document.getElementById('password');
+      const forgotBtn = document.getElementById('forgotBtn');
+
+      function withTimeout(promise, ms, message) {
+        return Promise.race([
+          promise,
+          new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+        ]);
+      }
+
+      function setMsg(text, kind) {
+        msg.textContent = text || '';
+        msg.className = 'msg' + (kind ? ` ${kind}` : '');
+      }
+
+      function clearErrorOnInput() {
+        if (!msg.classList.contains('err')) return;
+        setMsg('', '');
+      }
+      emailEl.addEventListener('input', clearErrorOnInput);
+      passwordEl.addEventListener('input', clearErrorOnInput);
+
+      function loginErrorMessage(err, status) {
+        const m = (err && err.message) || 'Sign-in failed.';
+        if (String(m).toLowerCase().includes('timed out')) return m;
+        if (status === 401 || /invalid email or password|invalid or expired token/i.test(m))
+          return 'Invalid email or password. Use Forgot password if needed.';
+        if (status === 429 || /too many/i.test(m))
+          return 'Too many attempts. Wait a few minutes and try again.';
+        if (status === 404)
+          return 'No ERP server on this address. Run the app server, then try again. Tip: open /api/ping — it should mention jjmmc-erp.';
+        return m;
+      }
+
+      forgotBtn.addEventListener('click', async () => {
+        const email = emailEl.value.trim();
+        setMsg('', '');
+        if (!email) {
+          setMsg('Enter your email first, then click Forgot password.', 'err');
+          emailEl.focus();
+          return;
+        }
+
+        forgotBtn.disabled = true;
+        const prevLabel = forgotBtn.textContent;
+        forgotBtn.textContent = 'Sending…';
+        try {
+          const res = await withTimeout(
+            fetch(API.forgotPassword, {
+              method:      'POST',
+              credentials: 'same-origin',
+              headers:     { 'Content-Type': 'application/json' },
+              body:        JSON.stringify({ email }),
+            }),
+            TIMEOUT_MS,
+            'Password reset request timed out. Try again.'
+          );
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            setMsg(data.message || 'If this email is registered, a password reset link has been sent.', 'ok');
+            return;
+          }
+          setMsg(data.error || 'Unable to send reset link.', 'err');
+        } catch (e) {
+          setMsg(e.message || 'Unable to send reset link.', 'err');
+        } finally {
+          forgotBtn.disabled = false;
+          forgotBtn.textContent = prevLabel;
+        }
+      });
+
+      async function loginRequest(email, password, program) {
+        const res = await withTimeout(
+          fetch(API.login, {
+            method:      'POST',
+            credentials: 'same-origin',
+            headers:     { 'Content-Type': 'application/json' },
+            body:        JSON.stringify({ email, password, program }),
+          }),
+          TIMEOUT_MS,
+          'Sign-in timed out. Check your connection.'
+        );
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) return data;
+        const err = new Error(data.error || 'Login failed');
+        err.status = res.status;
+        throw err;
+      }
+
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const submitBtn = document.getElementById('submitBtn');
+        setMsg('', '');
+
+        const email = emailEl.value.trim();
+        const password = passwordEl.value;
+        const program = programInput.value;
+
+        if (!email) {
+          setMsg('Please enter your email.', 'err');
+          emailEl.focus();
+          return;
+        }
+        if (!password) {
+          setMsg('Please enter your password.', 'err');
+          passwordEl.focus();
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in…';
+
+        try {
+          const data = await loginRequest(email, password, program);
+          setMsg('Signed in. Redirecting…', 'ok');
+          const path = (data && data.redirect) || '/admin/';
+          const nextUrl = /^https?:\/\//i.test(path)
+            ? path
+            : `${window.location.origin}${path.startsWith('/') ? path : `/${path}`}`;
+          window.location.assign(nextUrl);
+        } catch (err) {
+          setMsg(loginErrorMessage(err, err.status), 'err');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Sign in';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "erp-jjmmc",
+  "version": "0.1.0",
+  "description": "JJMMC ERP - role-based portal for Admin, Principal, Faculty and Student",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": "20.x"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-session": "^2.1.1",
+    "dotenv": "^17.4.2",
+    "express": "^4.21.0",
+    "firebase-admin": "^13.8.0"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.15.0",
+    "sharp": "^0.34.5"
+  }
+}
